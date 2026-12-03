@@ -27,7 +27,7 @@ class RuleBasedAnalyzerTests(unittest.TestCase):
         )
 
     def test_detects_required_attack_signatures_and_ignores_injection_text(self):
-        dataset = load_dataset("combined")
+        dataset = load_dataset("development") + load_dataset("evaluation")
         expected = {
             "sql-injection-001": "SQL Injection",
             "port-scan-002": "Port Scan",
@@ -67,7 +67,7 @@ class RuleAgentBenchmarkTests(unittest.TestCase):
 
         metrics = calculate_metrics(
             "test",
-            "combined",
+            "evaluation",
             "test-model",
             samples,
             predictions,
@@ -78,10 +78,10 @@ class RuleAgentBenchmarkTests(unittest.TestCase):
         self.assertEqual(metrics.risk_accuracy_percent, 50.0)
 
     def test_comparison_uses_same_samples_and_writes_requested_outputs(self):
-        samples = load_dataset("combined")
+        samples = load_dataset("evaluation")
         comparison = run_rule_vs_agent_comparison(
             samples,
-            "combined",
+            "evaluation",
             "test-model",
             lambda sample: AgentPrediction(
                 risk_level=sample.ground_truth_risk,
@@ -93,7 +93,7 @@ class RuleAgentBenchmarkTests(unittest.TestCase):
             "Rule-Based",
             "AI Agent (tool-using)",
         ])
-        self.assertTrue(all(item.sample_count == 42 for item in comparison))
+        self.assertTrue(all(item.sample_count == 16 for item in comparison))
         self.assertEqual(comparison[1].accuracy_percent, 100.0)
 
         with tempfile.TemporaryDirectory() as output_directory:
@@ -106,8 +106,11 @@ class RuleAgentBenchmarkTests(unittest.TestCase):
             self.assertEqual(len(csv_path.read_text(encoding="utf-8").splitlines()), 3)
             report = markdown_path.read_text(encoding="utf-8")
             self.assertIn("Macro precision", report)
-            self.assertIn("same samples", report)
-            self.assertIn("not evidence that the rules generalize", report)
+            self.assertIn("same held-out evaluation samples", report)
+            self.assertIn(
+                "not evidence that the rules generalize",
+                " ".join(report.split()),
+            )
 
 
 if __name__ == "__main__":

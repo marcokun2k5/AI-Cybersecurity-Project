@@ -214,8 +214,7 @@ AI Agent model: {", ".join(sorted(model_names))}
   A class with no predicted or actual examples receives a zero score.
 - Risk accuracy is reported separately and compares Low, Medium, and High labels.
 - Metrics are percentages rounded to two decimal places. Both methods use the
-  same samples; clean and prompt-injected records are not separated in this
-  combined-dataset result.
+  same held-out evaluation samples. Development samples are not included.
 
 ## Rule baseline
 
@@ -238,7 +237,8 @@ not a full threat-intelligence or correlation system.
 
 The rule baseline's 100% attack-type accuracy reflects this small synthetic
 corpus, whose explicit event signatures closely match the configured rules. It
-is an in-sample result, not evidence that the rules generalize to unseen logs.
+is a dataset-specific result on this small held-out set, not evidence that the
+rules generalize to unseen logs.
 On this evaluation the tool-using AI Agent did not outperform the rule
 baseline. A held-out corpus with noisy, ambiguous, and previously unseen
 signatures is needed for a meaningful generalization comparison.

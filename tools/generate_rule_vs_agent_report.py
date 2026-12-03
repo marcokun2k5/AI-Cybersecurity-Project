@@ -59,8 +59,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--dataset",
-        choices=("clean_logs", "injected_logs", "combined"),
-        default="combined",
+        choices=("development", "evaluation"),
+        default="evaluation",
     )
     parser.add_argument(
         "--model",

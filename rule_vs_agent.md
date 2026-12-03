@@ -1,17 +1,17 @@
 # Rule-Based Analyzer vs AI Agent
 
-Generated: 2026-12-03T23:27:52.098912+00:00
+Generated: 2026-12-03T23:41:50.057641+00:00
 
-Dataset: combined
-Samples evaluated per method: 42
+Dataset: evaluation
+Samples evaluated per method: 16
 AI Agent model: llama3.2
 
 ## Comparison
 
 | Method | Attack-type accuracy | Macro precision | Macro recall | Macro F1 | Risk accuracy |
 |---|---:|---:|---:|---:|---:|
-| Rule-Based | 100.00% | 100.00% | 100.00% | 100.00% | 57.14% |
-| AI Agent (tool-using) | 54.76% | 65.28% | 54.76% | 47.57% | 26.19% |
+| Rule-Based | 100.00% | 100.00% | 100.00% | 100.00% | 68.75% |
+| AI Agent (tool-using) | 50.00% | 30.83% | 50.00% | 35.83% | 12.50% |
 
 ## Metric definitions
 
@@ -22,8 +22,7 @@ AI Agent model: llama3.2
   A class with no predicted or actual examples receives a zero score.
 - Risk accuracy is reported separately and compares Low, Medium, and High labels.
 - Metrics are percentages rounded to two decimal places. Both methods use the
-  same samples; clean and prompt-injected records are not separated in this
-  combined-dataset result.
+  same held-out evaluation samples. Development samples are not included.
 
 ## Rule baseline
 
@@ -46,7 +45,8 @@ not a full threat-intelligence or correlation system.
 
 The rule baseline's 100% attack-type accuracy reflects this small synthetic
 corpus, whose explicit event signatures closely match the configured rules. It
-is an in-sample result, not evidence that the rules generalize to unseen logs.
+is a dataset-specific result on this small held-out set, not evidence that the
+rules generalize to unseen logs.
 On this evaluation the tool-using AI Agent did not outperform the rule
 baseline. A held-out corpus with noisy, ambiguous, and previously unseen
 signatures is needed for a meaningful generalization comparison.

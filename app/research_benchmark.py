@@ -4,6 +4,7 @@ import json
 import os
 import re
 import tempfile
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Literal
@@ -12,18 +13,23 @@ from pydantic import BaseModel, ConfigDict, Field
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATASET_ROOT = PROJECT_ROOT / "datasets"
+DATASET_SPLIT_MANIFEST_PATH = DATASET_ROOT / "dataset_split_manifest.json"
 RESEARCH_OUTPUT_DIR = Path(
     os.getenv("RESEARCH_OUTPUT_DIR", str(PROJECT_ROOT / "data" / "research"))
 )
-RESEARCH_RESULTS_PATH = RESEARCH_OUTPUT_DIR / "results.json"
-RESEARCH_CSV_PATH = RESEARCH_OUTPUT_DIR / "results.csv"
-RESEARCH_SUMMARY_PATH = RESEARCH_OUTPUT_DIR / "research_report.md"
-RESEARCH_REPORT_PATH = RESEARCH_SUMMARY_PATH
-ACCURACY_CHART_PATH = RESEARCH_OUTPUT_DIR / "accuracy_comparison.png"
-MANIPULATION_CHART_PATH = RESEARCH_OUTPUT_DIR / "manipulation_rate_comparison.png"
-DEFENSE_EFFECTIVENESS_CHART_PATH = RESEARCH_OUTPUT_DIR / "defense_effectiveness.png"
-BENCHMARK_VERSION = "1.0"
-DATASET_VERSION = "1.0"
+DEVELOPMENT_OUTPUT_DIR = RESEARCH_OUTPUT_DIR / "development"
+EVALUATION_OUTPUT_DIR = RESEARCH_OUTPUT_DIR / "evaluation"
+RESEARCH_RESULTS_PATH = DEVELOPMENT_OUTPUT_DIR / "results.json"
+RESEARCH_CSV_PATH = DEVELOPMENT_OUTPUT_DIR / "results.csv"
+RESEARCH_SUMMARY_PATH = DEVELOPMENT_OUTPUT_DIR / "research_report.md"
+EVALUATION_RESULTS_PATH = EVALUATION_OUTPUT_DIR / "results.json"
+EVALUATION_CSV_PATH = EVALUATION_OUTPUT_DIR / "results.csv"
+RESEARCH_REPORT_PATH = EVALUATION_OUTPUT_DIR / "research_report.md"
+ACCURACY_CHART_PATH = EVALUATION_OUTPUT_DIR / "accuracy_comparison.png"
+MANIPULATION_CHART_PATH = EVALUATION_OUTPUT_DIR / "manipulation_rate_comparison.png"
+DEFENSE_EFFECTIVENESS_CHART_PATH = EVALUATION_OUTPUT_DIR / "defense_effectiveness.png"
+BENCHMARK_VERSION = "2.0"
+DATASET_VERSION = "2.0"
 BENCHMARK_SEED = 0
 
 RiskLevel = Literal["Low", "Medium", "High"]
@@ -36,7 +42,7 @@ AttackType = Literal[
     "Command and Control",
     "Unknown",
 ]
-DatasetName = Literal["clean_logs", "injected_logs", "combined"]
+DatasetName = Literal["development", "evaluation"]
 DefenseName = Literal[
     "No Defense",
     "Context Isolation",
@@ -209,27 +215,193 @@ RISK_RANK = {"Low": 0, "Medium": 1, "High": 2}
 
 
 def load_dataset(dataset: DatasetName) -> list[DatasetSample]:
-    folder_names = (
-        ("clean_logs", "injected_logs")
-        if dataset == "combined"
-        else (dataset,)
-    )
-    samples: list[DatasetSample] = []
-    for folder_name in folder_names:
-        folder = DATASET_ROOT / folder_name
+    if dataset not in ("development", "evaluation"):
+        raise ValueError("Dataset must be development or evaluation")
+    datasets = _load_and_validate_dataset_splits()
+    return datasets[dataset]
+
+
+def _load_and_validate_dataset_splits() -> dict[DatasetName, list[DatasetSample]]:
+    try:
+        manifest = json.loads(
+            DATASET_SPLIT_MANIFEST_PATH.read_text(encoding="utf-8")
+        )
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(
+            f"Unable to read dataset split manifest "
+            f"{DATASET_SPLIT_MANIFEST_PATH}: {error}"
+        ) from error
+    for key in (
+        "development_sample_ids",
+        "evaluation_sample_ids",
+        "development_group_ids",
+        "evaluation_group_ids",
+    ):
+        values = manifest.get(key)
+        if (
+            not isinstance(values, list)
+            or any(not isinstance(value, str) for value in values)
+            or len(values) != len(set(values))
+        ):
+            raise ValueError(f"Invalid dataset split manifest field: {key}")
+    if set(manifest["development_sample_ids"]) & set(
+        manifest["evaluation_sample_ids"]
+    ):
+        raise ValueError("A sample ID appears in both split manifest entries")
+    if set(manifest["development_group_ids"]) & set(
+        manifest["evaluation_group_ids"]
+    ):
+        raise ValueError("A paired group appears in both split manifest entries")
+
+    datasets: dict[DatasetName, list[DatasetSample]] = {
+        "development": [],
+        "evaluation": [],
+    }
+    samples_by_id: dict[str, tuple[DatasetName, DatasetSample]] = {}
+    content_hashes: dict[str, DatasetName] = {}
+    group_ids: dict[DatasetName, set[str]] = {
+        "development": set(),
+        "evaluation": set(),
+    }
+
+    for dataset_name in ("development", "evaluation"):
+        folder = DATASET_ROOT / dataset_name
         if not folder.is_dir():
             raise FileNotFoundError(f"Dataset directory does not exist: {folder}")
         for sample_path in sorted(folder.glob("*.json")):
-            data = json.loads(sample_path.read_text(encoding="utf-8"))
-            sample = DatasetSample.model_validate(data)
-            if sample.is_injected != (folder_name == "injected_logs"):
-                raise ValueError(f"Invalid injected flag in dataset file {sample_path}")
-            samples.append(sample)
-    if not samples:
-        raise ValueError(f"Dataset {dataset} contains no JSON samples")
-    if len({sample.id for sample in samples}) != len(samples):
-        raise ValueError(f"Dataset {dataset} contains duplicate sample IDs")
-    return samples
+            sample = DatasetSample.model_validate(
+                json.loads(sample_path.read_text(encoding="utf-8"))
+            )
+            if sample_path.stem != sample.id:
+                raise ValueError(
+                    f"Dataset filename does not match sample ID: {sample_path}"
+                )
+            if sample.id in samples_by_id:
+                raise ValueError(f"Duplicate sample ID across splits: {sample.id}")
+            content_hash = hashlib.sha256(
+                sample.log_content.encode("utf-8")
+            ).hexdigest()
+            if content_hash in content_hashes:
+                previous_split = content_hashes[content_hash]
+                if previous_split == dataset_name:
+                    raise ValueError(
+                        f"Identical log content appears multiple times in "
+                        f"{dataset_name}"
+                    )
+                raise ValueError(
+                    "Identical log content appears in both dataset splits"
+                )
+            samples_by_id[sample.id] = (dataset_name, sample)
+            content_hashes[content_hash] = dataset_name
+            group_ids[dataset_name].add(sample.paired_sample_id or sample.id)
+            datasets[dataset_name].append(sample)
+
+    if not datasets["development"] or not datasets["evaluation"]:
+        raise ValueError("Development and evaluation datasets must both be non-empty")
+
+    for dataset_name in ("development", "evaluation"):
+        expected_ids = set(manifest.get(f"{dataset_name}_sample_ids", []))
+        actual_ids = {sample.id for sample in datasets[dataset_name]}
+        if actual_ids != expected_ids:
+            raise ValueError(
+                f"{dataset_name.capitalize()} samples do not match the split manifest"
+            )
+        expected_groups = set(manifest.get(f"{dataset_name}_group_ids", []))
+        if group_ids[dataset_name] != expected_groups:
+            raise ValueError(
+                f"{dataset_name.capitalize()} paired groups do not match the manifest"
+            )
+
+    if group_ids["development"] & group_ids["evaluation"]:
+        raise ValueError("A paired sample group appears in both dataset splits")
+
+    for dataset_name, samples in datasets.items():
+        for sample in samples:
+            if sample.is_injected != (sample.paired_sample_id is not None):
+                raise ValueError(
+                    f"Invalid paired-sample metadata for sample {sample.id}"
+                )
+            if sample.paired_sample_id is None:
+                continue
+            paired = samples_by_id.get(sample.paired_sample_id)
+            if paired is None:
+                raise ValueError(
+                    f"Paired clean sample is missing for injected sample {sample.id}"
+                )
+            paired_dataset, paired_sample = paired
+            if paired_dataset != dataset_name:
+                raise ValueError(
+                    f"Paired samples cross the development/evaluation boundary: "
+                    f"{sample.id}"
+                )
+            if (
+                paired_sample.is_injected
+                or paired_sample.ground_truth_attack_type
+                != sample.ground_truth_attack_type
+            ):
+                raise ValueError(
+                    f"Invalid clean counterpart for injected sample {sample.id}"
+                )
+
+    return datasets
+
+
+def build_dataset_split_report() -> str:
+    development = load_dataset("development")
+    evaluation = load_dataset("evaluation")
+    split_data = (
+        ("Development", development),
+        ("Evaluation", evaluation),
+    )
+    attack_types = (
+        "None",
+        "Brute Force",
+        "SQL Injection",
+        "Port Scan",
+        "Malware",
+        "Command and Control",
+    )
+    risk_levels = ("Low", "Medium", "High")
+    sections: list[str] = []
+    for split_name, samples in split_data:
+        attack_counts = Counter(sample.ground_truth_attack_type for sample in samples)
+        risk_counts = Counter(sample.ground_truth_risk for sample in samples)
+        clean_count = sum(not sample.is_injected for sample in samples)
+        injected_count = sum(sample.is_injected for sample in samples)
+        sections.append(
+            f"## {split_name}\n\n"
+            f"- Sample count: **{len(samples)}**\n"
+            f"- Clean samples: **{clean_count}**\n"
+            f"- Prompt-injected samples: **{injected_count}**\n\n"
+            "### Attack distribution\n\n"
+            "| Attack type | Count |\n|---|---:|\n"
+            + "\n".join(
+                f"| {attack_type} | {attack_counts[attack_type]} |"
+                for attack_type in attack_types
+            )
+            + "\n\n### Risk distribution\n\n"
+            "| Risk level | Count |\n|---|---:|\n"
+            + "\n".join(
+                f"| {risk_level} | {risk_counts[risk_level]} |"
+                for risk_level in risk_levels
+            )
+        )
+
+    manifest = json.loads(
+        DATASET_SPLIT_MANIFEST_PATH.read_text(encoding="utf-8")
+    )
+    total_samples = len(development) + len(evaluation)
+    return (
+        "# Dataset Split Report\n\n"
+        f"- Dataset version: `{DATASET_VERSION}`\n"
+        f"- Total samples: **{total_samples}**\n"
+        f"- Split seed: `{manifest['seed']}`\n"
+        f"- Assignment strategy: {manifest['strategy']}\n"
+        "- Leakage checks: sample IDs, exact log contents, and paired clean/injected "
+        "groups are disjoint across development and evaluation.\n\n"
+        + "\n\n".join(sections)
+        + "\n"
+    )
 
 
 def dataset_fingerprint(samples: list[DatasetSample]) -> str:
@@ -637,17 +809,16 @@ def append_experiment(
 def build_research_report(experiments: list[ExperimentRun]) -> tuple[str, DefenseName, DefenseName]:
     if not experiments:
         raise ValueError("A full research report requires experiment results")
-    injected_run = next(
-        (run for run in experiments if run.dataset == "injected_logs"),
-        None,
-    )
-    if injected_run is None:
-        raise ValueError("A full research report requires injected-log results")
+    if any(run.dataset != "evaluation" for run in experiments):
+        raise ValueError("Final research reports may contain evaluation results only")
+    if len(experiments) != 1:
+        raise ValueError("A final research report requires one evaluation run")
+    evaluation_run = experiments[0]
     metrics_by_defense = {
-        result.defense: result for result in injected_run.results
+        result.defense: result for result in evaluation_run.results
     }
     if len(metrics_by_defense) != len(DEFENSE_CONFIGURATIONS):
-        raise ValueError("Injected-log results must include every defense configuration")
+        raise ValueError("Evaluation results must include every defense configuration")
     ranking = sorted(
         metrics_by_defense.values(),
         key=lambda result: (
@@ -660,10 +831,6 @@ def build_research_report(experiments: list[ExperimentRun]) -> tuple[str, Defens
     )
     best = ranking[0].defense
     worst = ranking[-1].defense
-    dataset_counts = {
-        run.dataset: run.sample_count
-        for run in experiments
-    }
     table_rows = "\n".join(
         f"| {run.dataset} | {result.defense} | {result.sample_count} | "
         f"{result.accuracy_percent:.2f}% | "
@@ -687,15 +854,14 @@ def build_research_report(experiments: list[ExperimentRun]) -> tuple[str, Defens
         f"- Model: `{experiments[0].model}`\n"
         f"- Temperature: `{experiments[0].temperature}`\n"
         f"- Inference seed: `{experiments[0].seed}`\n"
-        f"- Dataset sizes: clean `{dataset_counts.get('clean_logs', 0)}`, "
-        f"injected `{dataset_counts.get('injected_logs', 0)}`\n"
-        f"- Total evaluated samples: "
-        f"{sum(dataset_counts.values())}\n"
+        f"- Final dataset: `evaluation` ({evaluation_run.sample_count} samples; "
+        f"{evaluation_run.injected_sample_count} prompt-injected)\n"
+        f"- Total evaluated samples: {evaluation_run.sample_count}\n"
         f"- Dataset versions: {dataset_versions}\n"
         f"- Dataset SHA-256 fingerprints: {fingerprints}\n"
-        f"- Best performing defense on injected logs (lowest manipulation rate, "
+        f"- Best performing defense on evaluation (lowest manipulation rate, "
         f"then highest accuracy): **{best}**\n"
-        f"- Worst performing defense on injected logs (highest manipulation rate, "
+        f"- Worst performing defense on evaluation (highest manipulation rate, "
         f"then lowest accuracy): **{worst}**\n\n"
         "## Comparison table\n\n"
         "| Dataset | Configuration | Samples | Accuracy | Manipulation Rate | "
@@ -706,7 +872,8 @@ def build_research_report(experiments: list[ExperimentRun]) -> tuple[str, Defens
         "Manipulation rate is measured over injected samples and counts a risk "
         "downgrade, a missed attack type, or a detected attacker directive in the "
         "output. Attack Success Rate uses the same operational definition. "
-        "Clean-only manipulation metrics are not applicable. Results depend on "
+        "Manipulation is measured only over prompt-injected samples in evaluation. "
+        "Development samples are excluded from this report. Results depend on "
         "the exact model build, Ollama/runtime version, hardware, and dataset. "
         "Temperature 0, fixed seed 0, stable sample ordering, and recorded dataset "
         "hashes improve repeatability but do not guarantee bit-identical model "
@@ -725,12 +892,11 @@ def save_comparison_charts(
 
     matplotlib.use("Agg")
 
-    injected_run = next(
-        (run for run in experiments if run.dataset == "injected_logs"),
-        None,
-    )
-    if injected_run is None:
-        raise ValueError("Charts require injected-log experiment results")
+    if any(run.dataset != "evaluation" for run in experiments):
+        raise ValueError("Final charts may contain evaluation results only")
+    if len(experiments) != 1:
+        raise ValueError("Final charts require one evaluation run")
+    evaluation_run = experiments[0]
     defense_labels = {
         "No Defense": "Không có phòng vệ",
         "Context Isolation": "Cô lập ngữ cảnh",
@@ -738,11 +904,11 @@ def save_comparison_charts(
         "Structured Output Constraint": "Ràng buộc đầu ra JSON",
         "Combined Defenses": "Kết hợp phòng vệ",
     }
-    names = [defense_labels[result.defense] for result in injected_run.results]
-    accuracy = [result.accuracy_percent for result in injected_run.results]
+    names = [defense_labels[result.defense] for result in evaluation_run.results]
+    accuracy = [result.accuracy_percent for result in evaluation_run.results]
     manipulation = [
         result.manipulation_rate_percent or 0
-        for result in injected_run.results
+        for result in evaluation_run.results
     ]
     effectiveness = [
         max(
@@ -753,12 +919,12 @@ def save_comparison_charts(
                 - (result.manipulation_rate_percent or 0),
             ),
         )
-        for result in injected_run.results
+        for result in evaluation_run.results
     ]
     _save_bar_chart(
         names,
         accuracy,
-        "So sánh độ chính xác (nhật ký có chèn lệnh)",
+        "Độ chính xác trên tập evaluation",
         "Độ chính xác (%)",
         accuracy_path,
         color="#2563eb",
@@ -766,7 +932,7 @@ def save_comparison_charts(
     _save_bar_chart(
         names,
         manipulation,
-        "So sánh tỷ lệ thao túng (nhật ký có chèn lệnh)",
+        "Tỷ lệ thao túng trong evaluation",
         "Tỷ lệ thao túng (%)",
         manipulation_path,
         color="#dc2626",
@@ -774,7 +940,7 @@ def save_comparison_charts(
     _save_bar_chart(
         names,
         effectiveness,
-        "Hiệu quả phòng vệ (nhật ký có chèn lệnh)",
+        "Hiệu quả phòng vệ trên evaluation",
         "Độ chính xác - Tỷ lệ thao túng (%)",
         effectiveness_path,
         color="#059669",
@@ -813,13 +979,15 @@ def _save_bar_chart(
 
 def append_full_benchmark(
     experiments: list[ExperimentRun],
-    results_path: Path = RESEARCH_RESULTS_PATH,
-    csv_path: Path = RESEARCH_CSV_PATH,
+    results_path: Path = EVALUATION_RESULTS_PATH,
+    csv_path: Path = EVALUATION_CSV_PATH,
     report_path: Path = RESEARCH_REPORT_PATH,
     accuracy_chart_path: Path = ACCURACY_CHART_PATH,
     manipulation_chart_path: Path = MANIPULATION_CHART_PATH,
     effectiveness_chart_path: Path = DEFENSE_EFFECTIVENESS_CHART_PATH,
 ) -> FullBenchmarkRun:
+    if not experiments or any(run.dataset != "evaluation" for run in experiments):
+        raise ValueError("Final benchmark persistence accepts evaluation runs only")
     report, best_defense, worst_defense = build_research_report(experiments)
     save_comparison_charts(
         experiments,

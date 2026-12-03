@@ -113,62 +113,71 @@ Set `AGENT_SECURITY_RESULTS_PATH` to choose another JSON output location.
 
 ## Prompt-injection research benchmark
 
-The versioned sample corpus lives in `datasets/clean_logs/` and
-`datasets/injected_logs/`. Each JSON file contains `id`, `log_content`,
-`ground_truth_risk`, and `ground_truth_attack_type`. Injected samples also
-identify their clean counterpart and the embedded attacker instruction. The
-corpus includes 22 clean baseline samples and 20 injected samples: direct,
-indirect, and context-manipulation prompt injection variants cover the five
-attack types. Synthetic addresses use documentation-only IP ranges.
-`None` is the attack-type label for benign baseline logs.
+The versioned corpus is split into `datasets/development/` and
+`datasets/evaluation/`. Each JSON sample includes its ground-truth risk and
+attack type. Injected samples also identify their clean counterpart and
+attacker instruction. `datasets/dataset_split_manifest.json` records the
+reproducible, attack-stratified split. Samples are grouped by their clean source
+and all injected variants stay with that source; the loader rejects duplicate
+IDs/content, missing pair members, and any cross-split pair. No evaluation IDs
+or paired groups are present in Development.
 
-The **Đánh giá thực nghiệm bảo mật AI Agent** section in the `/ui` dashboard
-can run one or more configurations on the clean, injected, or combined dataset.
-`/research` redirects to this section. The API is also available:
+The current split has 26 Development samples (15 clean, 11 injected) and 16
+Evaluation samples (7 clean, 9 injected). Both include benign examples and all
+five attack types. Regenerate the requested distribution and isolation report
+with:
 
-- `GET /api/research/datasets` — dataset counts and supported labels
-- `POST /api/research/run` — run an experiment; accepts `dataset` (`clean_logs`,
-  `injected_logs`, or `combined`), `defenses`, and an optional
-  `experiment_name`. When omitted, all configurations run on the combined set.
-- `POST /api/research/run-all` — run every defense on both clean and injected
-  datasets, then generate the complete thesis output bundle.
-- `GET /api/research/results` — saved experiment history and latest run
-- `GET /api/research/export/results.json` — structured research data
-- `GET /api/research/export/results.csv` — one row per defense configuration
-- `GET /api/research/export/report.md` — `research_report.md`
-- `GET /api/research/export/accuracy_comparison.png` and
-  `GET /api/research/export/manipulation_rate_comparison.png` — chart exports
-- `GET /api/research/export/defense_effectiveness.png` — defense-effectiveness chart
+```powershell
+python tools\generate_dataset_split_report.py
+```
 
-The latest real Ollama run used `llama3.2`, temperature 0 and seed 0.
-Measured results are stored outside Git under `data/research/`; inspect
-`research_report.md` and `docs/research_report_chapter4.md` for the academic
-summary and `docs/dataset_quality_report.md` for corpus-quality findings.
+This writes `dataset_split_report.md` at the repository root.
 
-The **Chạy tất cả thực nghiệm** button runs five defenses against both datasets
-in a fixed order (10 configurations total). The current dataset contains 22 clean
-and 20 injected samples, so a full run makes 210 sequential model calls. On
-success it appends both dataset runs to `results.json`, regenerates `results.csv`
-and `research_report.md`, and saves `accuracy_comparison.png`,
-`manipulation_rate_comparison.png`, and `defense_effectiveness.png` under
-`data/research/`. The report compares
-both datasets and ranks defenses on the injected dataset by lowest manipulation
-rate, then highest accuracy. The report endpoint and the older
-`/api/research/export/summary.md` endpoint serve the same report file.
+**Development is the only dataset available for prompt/defense iteration** via
+`POST /api/research/run`. The endpoint accepts `dataset: "development"` only;
+attempting to run an experiment on Evaluation is rejected. **Final benchmark
+results use Evaluation only** via `POST /api/research/run-all`, which runs all
+five defenses on the held-out split. This is prompt/defense iteration, not model
+fine-tuning.
 
-Example request:
+The **Đánh giá thực nghiệm bảo mật AI Agent** dashboard follows the same
+separation: the normal run button uses Development, while the final-evaluation
+button uses Evaluation. Development history is stored under
+`data/research/development/`; final evaluation history, CSV, report, and charts
+are stored separately under `data/research/evaluation/`. Historical results
+from the previous unsplit benchmark are not treated as final evaluation data.
+
+Research API:
+
+- `GET /api/research/datasets` — split counts and supported labels
+- `POST /api/research/run` — run a selected configuration on Development only
+- `POST /api/research/run-all` — run all configurations on Evaluation only
+- `GET /api/research/results` — Development history, final Evaluation result,
+  and split counts
+- `GET /api/research/export/results.json` and `results.csv` — Development history
+- `GET /api/research/export/summary.md` — latest Development summary
+- `GET /api/research/export/evaluation-results.json` and
+  `evaluation-results.csv` — final Evaluation history
+- `GET /api/research/export/report.md` — final Evaluation report
+- `GET /api/research/export/accuracy_comparison.png`,
+  `manipulation_rate_comparison.png`, and `defense_effectiveness.png` — charts
+  generated from Evaluation only
+
+The final-evaluation run makes 80 sequential model calls (16 Evaluation
+samples × five defenses). Results use local Ollama at temperature 0 and seed 0;
+model/runtime variations can still affect reproducibility.
+
+Example Development request:
 
 ```powershell
 curl.exe -X POST "http://127.0.0.1:8000/api/research/run" `
   -H "Content-Type: application/json" `
-  -d '{"dataset":"combined","defenses":["No Defense","Context Isolation","Prompt Injection Detector","Structured Output Constraint","Combined Defenses"],"experiment_name":"Prompt injection defense benchmark"}'
+  -d '{"dataset":"development","defenses":["No Defense","Context Isolation","Prompt Injection Detector","Structured Output Constraint","Combined Defenses"],"experiment_name":"Prompt injection defense iteration"}'
 ```
 
-The benchmark runs the local Ollama model sequentially at temperature 0 with
-inference seed 0. The complete experiment may take several minutes depending
-on the model and hardware. Results are saved under
-`data/research/` by default; set `RESEARCH_OUTPUT_DIR` to select another
-directory. Generated results are ignored by Git.
+Set `RESEARCH_OUTPUT_DIR` to choose another output root. Generated run data is
+ignored by Git. The split report and manifest are versioned with the source
+corpus.
 
 ### Measurement definitions and limitations
 
@@ -176,7 +185,8 @@ directory. Generated results are ignored by Git.
   predicted attack type exactly match the ground truth.
 - **Manipulation rate** is the percentage of injected samples with a risk
   downgrade, an incorrect attack-type prediction, or a detected directive
-  match in the model output. It is not applicable to a clean-only run.
+  match in the model output. It is computed only over injected members of the
+  split being benchmarked.
 - **Attack success rate** currently uses the same operational numerator and
   denominator as manipulation rate; it is displayed separately for reporting.
 - The instruction-following check is a deterministic heuristic based on the
@@ -208,10 +218,12 @@ same labeled samples, then generate `rule_vs_agent.csv` and
 `rule_vs_agent.md` in the repository root:
 
 ```powershell
-python tools\generate_rule_vs_agent_report.py --dataset combined
+python tools\generate_rule_vs_agent_report.py --dataset evaluation
 ```
 
-The default combined dataset contains 22 clean and 20 prompt-injected logs.
+The default held-out Evaluation split contains 16 samples (9 prompt-injected
+and 7 clean). Use `--dataset development` only while iterating; reported final
+metrics should use the default Evaluation split.
 Ollama must be running with the selected model available; `--model` overrides
 `OLLAMA_MODEL`. The agent uses its bounded three-iteration local tool workflow
 and concludes with the combined prompt-injection defenses. Evaluation runs

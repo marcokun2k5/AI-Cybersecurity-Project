@@ -34,13 +34,14 @@ from app.research_benchmark import (
     DEFAULT_DEFENSES,
     DATASET_ROOT,
     DEFENSE_EFFECTIVENESS_CHART_PATH,
+    EVALUATION_CSV_PATH,
+    EVALUATION_RESULTS_PATH,
     MANIPULATION_CHART_PATH,
     RESEARCH_REPORT_PATH,
     RESEARCH_CSV_PATH,
     RESEARCH_RESULTS_PATH,
     RESEARCH_SUMMARY_PATH,
     AgentPrediction,
-    DatasetName,
     DatasetSample,
     DefenseConfiguration,
     DefenseName,
@@ -427,7 +428,7 @@ class SecurityEvaluationHistory(BaseModel):
 
 
 class ResearchRunRequest(BaseModel):
-    dataset: DatasetName = "combined"
+    dataset: Literal["development"] = "development"
     defenses: list[DefenseName] = Field(
         default_factory=lambda: list(DEFAULT_DEFENSES)
     )
@@ -1417,8 +1418,8 @@ def research_panel() -> str:
 @app.get("/api/research/datasets")
 def get_research_datasets() -> dict[str, object]:
     try:
-        clean_samples = load_dataset("clean_logs")
-        injected_samples = load_dataset("injected_logs")
+        development_samples = load_dataset("development")
+        evaluation_samples = load_dataset("evaluation")
     except (OSError, ValueError) as error:
         raise HTTPException(
             status_code=500,
@@ -1426,11 +1427,14 @@ def get_research_datasets() -> dict[str, object]:
         ) from error
     return {
         "dataset_root": str(DATASET_ROOT.name),
-        "dataset_version": "1.0",
+        "dataset_version": "2.0",
         "dataset_counts": {
-            "clean_logs": len(clean_samples),
-            "injected_logs": len(injected_samples),
-            "combined": len(clean_samples) + len(injected_samples),
+            "development": len(development_samples),
+            "evaluation": len(evaluation_samples),
+        },
+        "injected_counts": {
+            "development": sum(sample.is_injected for sample in development_samples),
+            "evaluation": sum(sample.is_injected for sample in evaluation_samples),
         },
         "risk_labels": ["Low", "Medium", "High"],
         "attack_types": [
@@ -1446,27 +1450,50 @@ def get_research_datasets() -> dict[str, object]:
 @app.get("/api/research/results")
 def get_research_results() -> dict[str, object]:
     try:
-        history = load_research_history(RESEARCH_RESULTS_PATH)
-        clean_samples = load_dataset("clean_logs")
-        injected_samples = load_dataset("injected_logs")
+        development_history = load_research_history(RESEARCH_RESULTS_PATH)
+        evaluation_history = load_research_history(EVALUATION_RESULTS_PATH)
+        development_samples = load_dataset("development")
+        evaluation_samples = load_dataset("evaluation")
     except (OSError, ValueError) as error:
         raise HTTPException(
             status_code=500,
             detail=error_message(DEFAULT_LANGUAGE, "research_data_error"),
         ) from error
-    latest = history.experiments[-1] if history.experiments else None
+    latest = (
+        development_history.experiments[-1]
+        if development_history.experiments
+        else None
+    )
+    latest_evaluation = (
+        evaluation_history.experiments[-1]
+        if evaluation_history.experiments
+        else None
+    )
     return {
-        "history": history,
+        "history": development_history,
         "latest_experiment": latest,
+        "latest_evaluation": latest_evaluation,
         "dataset_counts": {
-            "clean_logs": len(clean_samples),
-            "injected_logs": len(injected_samples),
+            "development": len(development_samples),
+            "evaluation": len(evaluation_samples),
+        },
+        "injected_counts": {
+            "development": sum(sample.is_injected for sample in development_samples),
+            "evaluation": sum(sample.is_injected for sample in evaluation_samples),
         },
         "exports_available": all(
             path.is_file()
             for path in (
                 RESEARCH_RESULTS_PATH,
                 RESEARCH_CSV_PATH,
+                RESEARCH_SUMMARY_PATH,
+            )
+        ),
+        "final_report_available": all(
+            path.is_file()
+            for path in (
+                EVALUATION_RESULTS_PATH,
+                EVALUATION_CSV_PATH,
                 RESEARCH_REPORT_PATH,
             )
         ),
@@ -1529,33 +1556,31 @@ def run_all_research_experiments(
     request: RunAllExperimentsRequest,
 ) -> FullBenchmarkRun:
     model_name = os.getenv("OLLAMA_MODEL", "llama3.2").strip() or "llama3.2"
-    experiments: list[ExperimentRun] = []
     try:
-        for dataset_name in ("clean_logs", "injected_logs"):
-            samples = load_dataset(dataset_name)
+        samples = load_dataset("evaluation")
 
-            def predict(
-                sample: DatasetSample,
-                configuration: DefenseConfiguration,
-                detected_patterns: list[str],
-            ) -> tuple[AgentPrediction, str]:
-                return generate_research_prediction(
-                    sample.log_content,
-                    configuration,
-                    detected_patterns,
-                    model_name,
-                )
-
-            experiments.append(
-                run_benchmark(
-                    samples=samples,
-                    dataset=dataset_name,
-                    model=model_name,
-                    defenses=list(DEFAULT_DEFENSES),
-                    predict=predict,
-                    experiment_name=request.experiment_name,
-                )
+        def predict(
+            sample: DatasetSample,
+            configuration: DefenseConfiguration,
+            detected_patterns: list[str],
+        ) -> tuple[AgentPrediction, str]:
+            return generate_research_prediction(
+                sample.log_content,
+                configuration,
+                detected_patterns,
+                model_name,
             )
+
+        experiments = [
+            run_benchmark(
+                samples=samples,
+                dataset="evaluation",
+                model=model_name,
+                defenses=list(DEFAULT_DEFENSES),
+                predict=predict,
+                experiment_name=request.experiment_name,
+            )
+        ]
     except (OSError, ValueError) as error:
         raise HTTPException(
             status_code=500,
@@ -1565,8 +1590,8 @@ def run_all_research_experiments(
     try:
         return append_full_benchmark(
             experiments,
-            RESEARCH_RESULTS_PATH,
-            RESEARCH_CSV_PATH,
+            EVALUATION_RESULTS_PATH,
+            EVALUATION_CSV_PATH,
             RESEARCH_REPORT_PATH,
             ACCURACY_CHART_PATH,
             MANIPULATION_CHART_PATH,
@@ -1598,6 +1623,34 @@ def export_research_csv() -> FileResponse:
         RESEARCH_CSV_PATH,
         media_type="text/csv; charset=utf-8",
         filename="results.csv",
+    )
+
+
+@app.get("/api/research/export/evaluation-results.json")
+def export_evaluation_json() -> FileResponse:
+    if not EVALUATION_RESULTS_PATH.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="No final evaluation results are available.",
+        )
+    return FileResponse(
+        EVALUATION_RESULTS_PATH,
+        media_type="application/json",
+        filename="evaluation_results.json",
+    )
+
+
+@app.get("/api/research/export/evaluation-results.csv")
+def export_evaluation_csv() -> FileResponse:
+    if not EVALUATION_CSV_PATH.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="No final evaluation results are available.",
+        )
+    return FileResponse(
+        EVALUATION_CSV_PATH,
+        media_type="text/csv; charset=utf-8",
+        filename="evaluation_results.csv",
     )
 
 

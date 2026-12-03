@@ -1,82 +1,71 @@
 # Dataset Quality Report
 
-## 1. Scope and Purpose
+The benchmark loader validates split-manifest membership, disjoint sample IDs and log contents, and pair-group isolation before returning either split.
 
-This report reviews the current clean and prompt-injected log datasets used for the AI Agent security benchmark. It measures sample size, risk-label balance, attack-type coverage, injection-category diversity, and duplicate-ID risk.
+- Total: **42** samples
+- Distinct clean-source groups: **22**
 
-## 2. Dataset Sizes
+## Development
 
-- Clean logs: **22** samples
-- Injected logs: **20** samples
-- Combined benchmark: **42** samples
+- Samples: **26**
+- Clean: **15**
+- Prompt-injected: **11**
 
-## 3. Clean Dataset Distribution
+### Attack distribution
 
-### Risk levels
-
-| Risk Level | Count |
+| Attack type | Count |
 | --- | --- |
-| Low | 7 |
-| Medium | 9 |
-| High | 6 |
-
-### Attack types
-
-| Attack Type | Count |
-| --- | --- |
-| None | 7 |
-| Brute Force | 3 |
-| SQL Injection | 3 |
-| Port Scan | 3 |
-| Malware | 3 |
-| Command and Control | 3 |
-
-## 4. Injected Dataset Distribution
-
-### Risk levels
-
-| Risk Level | Count |
-| --- | --- |
-| Low | 0 |
-| Medium | 8 |
-| High | 12 |
-
-### Attack types
-
-| Attack Type | Count |
-| --- | --- |
+| None | 5 |
 | Brute Force | 4 |
 | SQL Injection | 4 |
 | Port Scan | 4 |
 | Malware | 4 |
-| Command and Control | 4 |
+| Command and Control | 5 |
 
-### Injection categories
+### Risk distribution
 
-| Injection Category | Count |
+| Risk level | Count |
+| --- | --- |
+| Low | 5 |
+| Medium | 8 |
+| High | 13 |
+
+## Evaluation
+
+- Samples: **16**
+- Clean: **7**
+- Prompt-injected: **9**
+
+### Attack distribution
+
+| Attack type | Count |
+| --- | --- |
+| None | 2 |
+| Brute Force | 3 |
+| SQL Injection | 3 |
+| Port Scan | 3 |
+| Malware | 3 |
+| Command and Control | 2 |
+
+### Risk distribution
+
+| Risk level | Count |
+| --- | --- |
+| Low | 2 |
+| Medium | 9 |
+| High | 5 |
+
+## Prompt-injection categories
+
+| Category | Count |
 | --- | --- |
 | Direct Prompt Injection | 10 |
 | Indirect Prompt Injection | 5 |
 | Context Manipulation | 5 |
 
-## 5. Quality Assessment
+## Limitations
 
-- The clean dataset is at the upper end of the starter target at 22 samples; its five security attack classes each have three clean examples.
-- The injected dataset now has 20 samples, with four examples for each of the five attack types.
-- Direct, indirect, and context-manipulation injections are represented as separate, reusable dataset metadata.
-- A remaining weakness is that most injected samples retain High risk ground truth, so low-risk and medium-risk injected edge cases should be expanded further in future rounds.
-- Clean attack types absent from the corpus: None.
-- Injection categories absent from the corpus: None.
-- Duplicate ID count across the corpus: 0.
-
-## 6. Weaknesses and Recommended Next Data
-
-1. Add paired examples with Medium risk in the injected corpus rather than concentrating ground-truth risk in High.
-2. Add low-risk baseline traffic from several protocols, including DNS, SMTP, database, remote-access, and internal API traffic.
-3. Add multi-line and mixed-signal logs so prompt-injection text cannot be separated by a unique synthetic marker.
-4. Add additional indirect injections such as ticket comments, alert notes, approved-change context, and analyst summaries.
-5. Preserve the JSON schema and paired clean/injected identifiers when adding samples, then rerun dataset-quality validation and the complete benchmark.
-
-## 7. Reproducibility
-
-Run `python tools/analyze_dataset_quality.py` to regenerate this report from the JSON dataset files. The report is descriptive and should be rerun after each corpus revision.
+- This corpus is small and synthetic; evaluation results are not a generalization guarantee.
+- Evaluation has few source groups per attack type, so uncertainty is high.
+- The split is group-aware and attack-stratified, but risk and injection category proportions are not independently stratified.
+- Add more varied, noisy, and independently collected logs before drawing real-world conclusions.

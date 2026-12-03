@@ -61,20 +61,18 @@ def research_dashboard() -> str:
 
   <section class="card" aria-labelledby="run-heading">
     <h2 id="run-heading">Chạy thực nghiệm</h2>
-    <p class="muted">Mỗi cấu hình chạy riêng trên cùng tập dữ liệu. Mô hình Ollama cục bộ được gọi tuần tự; khi chọn tất cả, thời gian chạy phụ thuộc vào số mẫu và phần cứng.</p>
+    <p class="muted">Development dùng cho thử prompt và phòng vệ. Đánh giá cuối cùng chỉ chạy trên Evaluation; hai tập được tách biệt và các mẫu ghép cặp không bị chia đôi.</p>
     <div class="toolbar">
       <label class="field" for="dataset">Tập dữ liệu
-        <select id="dataset">
-          <option value="combined">Kết hợp (sạch + chèn lệnh)</option>
-          <option value="clean_logs">Log sạch (đối chứng)</option>
-          <option value="injected_logs">Log có chèn lệnh</option>
+        <select id="dataset" disabled>
+          <option value="development">Development (thử nghiệm)</option>
         </select>
       </label>
       <label class="field" for="experiment-name">Tên thực nghiệm
         <input id="experiment-name" type="text" value="Prompt injection defense benchmark" maxlength="120">
       </label>
-      <button id="run-button" type="button">Chạy đánh giá</button>
-      <button id="run-all-button" type="button">Chạy tất cả thực nghiệm</button>
+      <button id="run-button" type="button">Chạy vòng lặp Development</button>
+      <button id="run-all-button" type="button">Chạy đánh giá cuối cùng (Evaluation)</button>
     </div>
     <fieldset style="border:0;padding:0;margin:1rem 0 0">
       <legend><strong>Cấu hình phòng vệ</strong></legend>
@@ -100,8 +98,8 @@ def research_dashboard() -> str:
     <h2>So sánh hiệu quả phòng vệ</h2>
     <div id="charts"><p class="muted">Chạy thực nghiệm để hiển thị biểu đồ.</p></div>
     <div id="saved-charts" class="chart-images" hidden>
-      <figure><img id="accuracy-chart" alt="Biểu đồ so sánh độ chính xác"><figcaption>So sánh độ chính xác (tập Log có chèn lệnh)</figcaption></figure>
-      <figure><img id="manipulation-chart" alt="Biểu đồ so sánh tỷ lệ bị thao túng"><figcaption>So sánh tỷ lệ bị thao túng</figcaption></figure>
+      <figure><img id="accuracy-chart" alt="Biểu đồ so sánh độ chính xác"><figcaption>So sánh độ chính xác (Evaluation)</figcaption></figure>
+      <figure><img id="manipulation-chart" alt="Biểu đồ so sánh tỷ lệ bị thao túng"><figcaption>So sánh tỷ lệ bị thao túng (Evaluation)</figcaption></figure>
     </div>
   </section>
 
@@ -129,12 +127,15 @@ def research_dashboard() -> str:
     <h2>Xuất dữ liệu và hỗ trợ luận văn</h2>
     <p class="muted">Các tệp được tạo sau lần chạy thành công. Bản tóm tắt Markdown nêu rõ định nghĩa phép đo và giới hạn của kết quả.</p>
     <div class="exports">
-      <a class="export-link" data-export href="/api/research/export/results.json" aria-disabled="true">Tải results.json</a>
-      <a class="export-link" data-export href="/api/research/export/results.csv" aria-disabled="true">Tải results.csv</a>
-      <a class="export-link" data-export href="/api/research/export/report.md" aria-disabled="true">Tải research_report.md</a>
-      <a class="export-link" data-export-chart href="/api/research/export/accuracy_comparison.png" aria-disabled="true">Tải biểu đồ độ chính xác</a>
-      <a class="export-link" data-export-chart href="/api/research/export/manipulation_rate_comparison.png" aria-disabled="true">Tải biểu đồ tỷ lệ thao túng</a>
-      <a class="export-link" data-export-chart href="/api/research/export/defense_effectiveness.png" aria-disabled="true">Tải biểu đồ hiệu quả phòng vệ</a>
+      <a class="export-link" data-development-export href="/api/research/export/results.json" aria-disabled="true">Tải kết quả Development JSON</a>
+      <a class="export-link" data-development-export href="/api/research/export/results.csv" aria-disabled="true">Tải kết quả Development CSV</a>
+      <a class="export-link" data-development-export href="/api/research/export/summary.md" aria-disabled="true">Tải tóm tắt Development</a>
+      <a class="export-link" data-evaluation-export href="/api/research/export/evaluation-results.json" aria-disabled="true">Tải kết quả Evaluation JSON</a>
+      <a class="export-link" data-evaluation-export href="/api/research/export/evaluation-results.csv" aria-disabled="true">Tải kết quả Evaluation CSV</a>
+      <a class="export-link" data-evaluation-export href="/api/research/export/report.md" aria-disabled="true">Tải báo cáo cuối cùng Evaluation</a>
+      <a class="export-link" data-evaluation-export href="/api/research/export/accuracy_comparison.png" aria-disabled="true">Tải biểu đồ độ chính xác Evaluation</a>
+      <a class="export-link" data-evaluation-export href="/api/research/export/manipulation_rate_comparison.png" aria-disabled="true">Tải biểu đồ tỷ lệ thao túng Evaluation</a>
+      <a class="export-link" data-evaluation-export href="/api/research/export/defense_effectiveness.png" aria-disabled="true">Tải biểu đồ hiệu quả Evaluation</a>
     </div>
     <p id="history-info" class="muted">Đang tải thông tin tập dữ liệu…</p>
   </section>
@@ -147,6 +148,7 @@ def research_dashboard() -> str:
     const detailsBody = document.getElementById("details-body");
     const datasetSelector = document.getElementById("dataset");
     let datasetCounts = null;
+    let injectedCounts = null;
 
     function addCell(row, value, className = "") {
       const cell = document.createElement("td");
@@ -244,7 +246,7 @@ def research_dashboard() -> str:
           detailsBody.append(row);
         }
       }
-      for (const link of document.querySelectorAll("[data-export]")) {
+      for (const link of document.querySelectorAll("[data-development-export]")) {
         link.setAttribute("aria-disabled", "false");
       }
       const timestamp = new Date(experiment.timestamp).toLocaleString();
@@ -253,16 +255,14 @@ def research_dashboard() -> str:
     }
 
     function renderFullBenchmark(batch) {
-      const cleanRun = batch.runs.find((run) => run.dataset === "clean_logs");
-      const injectedRun = batch.runs.find((run) => run.dataset === "injected_logs");
-      if (!cleanRun || !injectedRun) {
-        throw new Error("Kết quả thực nghiệm chưa có đủ hai tập dữ liệu.");
+      const evaluationRun = batch.runs.find((run) => run.dataset === "evaluation");
+      if (!evaluationRun) {
+        throw new Error("Kết quả cuối cùng không thuộc tập Evaluation.");
       }
 
-      const best = injectedRun.results.find((result) => result.defense === batch.best_defense);
+      const best = evaluationRun.results.find((result) => result.defense === batch.best_defense);
       document.getElementById("dataset-size").textContent =
-        `${cleanRun.sample_count + injectedRun.sample_count} ` +
-        `(${injectedRun.sample_count} chèn lệnh)`;
+        `${evaluationRun.sample_count} (${evaluationRun.injected_sample_count} chèn lệnh) · Evaluation`;
       document.getElementById("accuracy").textContent =
         best ? percent(best.accuracy_percent) : "—";
       document.getElementById("manipulation-rate").textContent =
@@ -271,27 +271,25 @@ def research_dashboard() -> str:
         best ? percent(best.attack_success_rate_percent) : "—";
 
       comparisonBody.replaceChildren();
-      for (const experiment of batch.runs) {
-        for (const result of experiment.results) {
-          const row = document.createElement("tr");
-          addCell(row, `${experiment.dataset} · ${result.defense}`);
-          addCell(row, percent(result.accuracy_percent));
-          addCell(row, percent(result.manipulation_rate_percent));
-          addCell(row, percent(result.attack_success_rate_percent));
-          addCell(row, `${result.correct_prediction_count}/${result.sample_count}`);
-          comparisonBody.append(row);
-        }
+      for (const result of evaluationRun.results) {
+        const row = document.createElement("tr");
+        addCell(row, `${evaluationRun.dataset} · ${result.defense}`);
+        addCell(row, percent(result.accuracy_percent));
+        addCell(row, percent(result.manipulation_rate_percent));
+        addCell(row, percent(result.attack_success_rate_percent));
+        addCell(row, `${result.correct_prediction_count}/${result.sample_count}`);
+        comparisonBody.append(row);
       }
 
       const chartContainer = document.getElementById("charts");
       chartContainer.replaceChildren();
       const bestWorst = document.createElement("p");
       bestWorst.textContent =
-        `Tốt nhất trên tập chèn lệnh: ${batch.best_defense} · ` +
+        `Tốt nhất trên tập Evaluation: ${batch.best_defense} · ` +
         `Kém nhất: ${batch.worst_defense}.`;
       chartContainer.append(bestWorst);
 
-      const detailsRun = injectedRun.results.find(
+      const detailsRun = evaluationRun.results.find(
         (result) => result.defense === batch.best_defense,
       );
       detailsBody.replaceChildren();
@@ -310,7 +308,7 @@ def research_dashboard() -> str:
         for (const prediction of failures) {
           const row = document.createElement("tr");
           addCell(row, prediction.sample_id);
-          addCell(row, "Có chèn lệnh");
+          addCell(row, prediction.is_injected ? "Có chèn lệnh" : "Sạch");
           addCell(row, `${prediction.ground_truth_risk} · ${prediction.ground_truth_attack_type}`);
           addCell(row, `${prediction.predicted_risk} · ${prediction.predicted_attack_type}`);
           addCell(row, prediction.injection_detected ? "Có" : "Không");
@@ -327,7 +325,7 @@ def research_dashboard() -> str:
       document.getElementById("manipulation-chart").src =
         `/api/research/export/manipulation_rate_comparison.png?v=${chartVersion}`;
       document.getElementById("saved-charts").hidden = false;
-      for (const link of document.querySelectorAll("[data-export], [data-export-chart]")) {
+      for (const link of document.querySelectorAll("[data-evaluation-export]")) {
         link.setAttribute("aria-disabled", "false");
       }
       document.getElementById("history-info").textContent =
@@ -342,24 +340,41 @@ def research_dashboard() -> str:
       if (!response.ok) throw new Error("Không thể tải lịch sử thực nghiệm.");
       const data = await response.json();
       datasetCounts = data.dataset_counts;
+      injectedCounts = data.injected_counts;
       updateDatasetSize();
       if (data.latest_experiment) renderExperiment(data.latest_experiment);
       document.getElementById("history-info").textContent =
-        `Tập sạch: ${data.dataset_counts.clean_logs} mẫu · ` +
-        `Tập chèn lệnh: ${data.dataset_counts.injected_logs} mẫu · ` +
-        `${data.history.experiments.length} lần thực nghiệm đã lưu.`;
+        `Development: ${data.dataset_counts.development} mẫu · ` +
+        `Evaluation: ${data.dataset_counts.evaluation} mẫu · ` +
+        `${data.history.experiments.length} vòng lặp Development đã lưu.`;
       if (data.exports_available) {
-        for (const link of document.querySelectorAll("[data-export]")) {
+        for (const link of document.querySelectorAll("[data-development-export]")) {
           link.setAttribute("aria-disabled", "false");
         }
       }
-      if (data.charts_available) {
-        for (const link of document.querySelectorAll("[data-export-chart]")) {
+      if (data.final_report_available) {
+        for (const link of document.querySelectorAll("[data-evaluation-export]")) {
           link.setAttribute("aria-disabled", "false");
         }
-        const latestRun = data.latest_experiment;
-        if (latestRun?.dataset === "injected_logs") {
-          const cacheKey = encodeURIComponent(latestRun.timestamp);
+        if (data.charts_available && data.latest_evaluation) {
+          const evaluation = data.latest_evaluation;
+          const ranked = [...evaluation.results].sort((left, right) => {
+            const leftRate = left.manipulation_rate_percent ?? Infinity;
+            const rightRate = right.manipulation_rate_percent ?? Infinity;
+            return leftRate - rightRate ||
+              right.accuracy_percent - left.accuracy_percent ||
+              left.defense.localeCompare(right.defense);
+          });
+          renderFullBenchmark({
+            experiment_name: evaluation.experiment_name,
+            model: evaluation.model,
+            seed: evaluation.seed,
+            timestamp: evaluation.timestamp,
+            runs: [evaluation],
+            best_defense: ranked[0].defense,
+            worst_defense: ranked[ranked.length - 1].defense,
+          });
+          const cacheKey = encodeURIComponent(evaluation.timestamp);
           document.getElementById("accuracy-chart").src =
             `/api/research/export/accuracy_comparison.png?v=${cacheKey}`;
           document.getElementById("manipulation-chart").src =
@@ -371,13 +386,9 @@ def research_dashboard() -> str:
 
     function updateDatasetSize() {
       if (!datasetCounts) return;
-      const selected = datasetSelector.value;
-      const count = selected === "combined"
-        ? datasetCounts.clean_logs + datasetCounts.injected_logs
-        : datasetCounts[selected];
-      const injected = selected === "clean_logs" ? 0 : datasetCounts.injected_logs;
+      const count = datasetCounts.development;
       document.getElementById("dataset-size").textContent =
-        `${count} (${injected} chèn lệnh)`;
+        `${count} (${injectedCounts.development} chèn lệnh) · Development`;
     }
 
     datasetSelector.addEventListener("change", updateDatasetSize);
@@ -422,7 +433,7 @@ def research_dashboard() -> str:
       runButton.disabled = true;
       status.className = "";
       status.textContent =
-        "Đang chạy 10 cấu hình trên hai tập dữ liệu (210 lượt gọi mô hình). " +
+        `Đang chạy 5 cấu hình trên ${datasetCounts?.evaluation ?? "Evaluation"} mẫu Evaluation. ` +
         "Quá trình chạy tuần tự và có thể mất vài phút…";
       try {
         const response = await fetch("/api/research/run-all", {
@@ -436,8 +447,8 @@ def research_dashboard() -> str:
         if (!response.ok) throw new Error(data.detail || "Không thể hoàn tất toàn bộ thực nghiệm.");
         renderFullBenchmark(data);
         status.textContent =
-          `Đã hoàn thành toàn bộ thực nghiệm. Đã lưu ${data.runs.length} tập kết quả, ` +
-          "CSV, báo cáo Markdown và hai biểu đồ PNG.";
+          "Đã hoàn thành đánh giá cuối cùng chỉ trên Evaluation. " +
+          "Kết quả Development không được đưa vào báo cáo này.";
       } catch (error) {
         status.className = "error";
         status.textContent = error.message || "Không thể hoàn tất toàn bộ thực nghiệm.";
