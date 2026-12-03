@@ -200,3 +200,31 @@ sent to the model is capped, and is explicitly treated as untrusted input; this
 prototype does not give the model tools or permission to take actions.
 
 The existing `/api/chat`, `/health`, and `/docs` starter endpoints remain available.
+
+## Rule-based vs AI Agent evaluation
+
+Run the deterministic rule baseline and the current tool-using AI Agent over the
+same labeled samples, then generate `rule_vs_agent.csv` and
+`rule_vs_agent.md` in the repository root:
+
+```powershell
+python tools\generate_rule_vs_agent_report.py --dataset combined
+```
+
+The default combined dataset contains 22 clean and 20 prompt-injected logs.
+Ollama must be running with the selected model available; `--model` overrides
+`OLLAMA_MODEL`. The agent uses its bounded three-iteration local tool workflow
+and concludes with the combined prompt-injection defenses. Evaluation runs
+sequentially and may take several minutes.
+
+The comparison reports attack-type accuracy and macro precision, recall, and
+F1 across the six ground-truth attack labels, plus risk accuracy separately.
+The rule baseline assigns High risk only when failed logins are greater than
+five; two or more failed-login events classify Brute Force. It also checks SQL
+keywords/signatures, multiple destination ports or explicit port sweeps,
+malware keywords, and suspicious DNS/C2 markers. See the generated Markdown
+report for exact definitions and the classifier precedence. Metrics are
+descriptive of this small synthetic dataset, not a claim of general detection
+performance. In particular, a perfect rule-based attack-type score on this
+corpus reflects its explicit synthetic signatures and is not evidence of
+generalization; use a held-out corpus with noisy and unseen patterns for that.
