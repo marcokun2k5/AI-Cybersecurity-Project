@@ -4,4 +4,5 @@ __pycache__/
 .env
 .venv
 .pytest_cache/
-/data/
+/data/*
+!/data/ioc_database.json

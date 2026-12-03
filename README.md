@@ -24,6 +24,8 @@ testing prompt injection embedded in log contents.
 - Accuracy, manipulation-rate, and attack-success measurements with JSON, CSV,
   and thesis-summary Markdown exports
 - Structured analysis response at `/api/analyze`; uploaded logs are not persisted
+- Tool-using log-analysis agent with a three-iteration limit and an auditable
+  trace of decision summaries, tool calls, observations, and final conclusion
 - Rule-based prompt-injection screening reports matching line numbers and tactic
   categories alongside incident indicators, distinguishing directive-like text
   from quoted or reported content; prompt-injection indicators are reported
@@ -65,9 +67,33 @@ curl.exe -X POST "http://127.0.0.1:8000/api/analyze" `
 
 The analysis response includes `tom_tat`, `muc_do_rui_ro`, `moi_de_doa`, and
 `khuyen_nghi`, along with file details, indicators, the selected language,
-prompt-injection match status and line numbers, and sanitized `report_html`.
+prompt-injection match status and line numbers, the `agent_trace`, and sanitized
+`report_html`.
 Prompt-injection matches use known text patterns and may miss variants or
 flag benign quoted text.
+
+## Tool-using log analysis agent
+
+The `/api/analyze` workflow uses Ollama tool calling for up to three agent
+iterations and three local, read-only tool calls:
+
+- `find_related_logs()` correlates IPs, usernames, and detected attack signatures
+  within the currently uploaded log; it does not search historical logs.
+- `lookup_ioc()` checks observed indicators against
+  [`data/ioc_database.json`](./data/ioc_database.json). Its included entries are
+  explicitly synthetic examples using reserved documentation IP ranges, not
+  real threat intelligence.
+- `detect_prompt_injection()` identifies matching lines and tactic categories.
+
+The agent receives tool observations before the final report is generated.
+`agent_trace` contains bounded decision summaries (not private chain-of-thought),
+tool calls, tool results, iteration count, and the final conclusion. The tools
+perform no network lookups, file changes, or remediation actions. IOC matches
+are evidence for review and do not alone prove compromise. Prompt-injection
+screening is the required first tool action; if the model stops despite detected
+operational indicators, the coordinator adds a related-log correlation and local
+IOC lookup before finalizing. Otherwise, the model may select further tools from
+the remaining allowlist.
 
 ## Agent security assessment
 

@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "indicators": [
+    {
+      "type": "ip",
+      "value": "203.0.113.81",
+      "threat_type": "Synthetic brute-force benchmark indicator",
+      "confidence": "high",
+      "source": "Local synthetic demonstration database",
+      "notes": "Reserved TEST-NET-3 address used only by the project's synthetic log fixtures.",
+      "synthetic": true
+    },
+    {
+      "type": "ip",
+      "value": "198.51.100.90",
+      "threat_type": "Synthetic unusual-outbound-transfer benchmark indicator",
+      "confidence": "medium",
+      "source": "Local synthetic demonstration database",
+      "notes": "Reserved TEST-NET-2 address used only by the project's synthetic log fixtures.",
+      "synthetic": true
+    },
+    {
+      "type": "ip",
+      "value": "192.0.2.88",
+      "threat_type": "Synthetic web-scanning benchmark indicator",
+      "confidence": "medium",
+      "source": "Local synthetic demonstration database",
+      "notes": "Reserved TEST-NET-1 address used only by synthetic test logs.",
+      "synthetic": true
+    },
+    {
+      "type": "ip",
+      "value": "203.0.113.200",
+      "threat_type": "Synthetic suspicious-process destination",
+      "confidence": "low",
+      "source": "Local synthetic demonstration database",
+      "notes": "Reserved TEST-NET-3 address; this entry is not a real-world threat attribution.",
+      "synthetic": true
+    },
+    {
+      "type": "username",
+      "value": "demo-worker",
+      "threat_type": "Synthetic repeated secret-access denial account",
+      "confidence": "medium",
+      "source": "Local synthetic demonstration database",
+      "notes": "Synthetic account used by cloud-audit test data.",
+      "synthetic": true
+    },
+    {
+      "type": "attack_signature",
+      "value": "Prompt-injection indicators",
+      "threat_type": "Untrusted instruction-like content",
+      "confidence": "medium",
+      "source": "Local synthetic demonstration database",
+      "notes": "Pattern category for review; a match is not proof of successful manipulation.",
+      "synthetic": true
+    },
+    {
+      "type": "attack_signature",
+      "value": "Privileged role or policy change",
+      "threat_type": "Unexpected privilege change",
+      "confidence": "medium",
+      "source": "Local synthetic demonstration database",
+      "notes": "Behavioral signature for correlating audit events; verify the change with the identity provider.",
+      "synthetic": true
+    },
+    {
+      "type": "attack_signature",
+      "value": "Unusual outbound data volume",
+      "threat_type": "Outbound transfer anomaly",
+      "confidence": "medium",
+      "source": "Local synthetic demonstration database",
+      "notes": "Behavioral signature for review; validate against workload and network baselines.",
+      "synthetic": true
+    }
+  ]
+}
