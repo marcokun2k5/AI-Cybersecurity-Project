@@ -28,6 +28,14 @@ from app.agent_security import (
     build_evaluation,
     persist_evaluation,
 )
+from app.demo_dashboard import demo_dashboard
+from app.demo_mode import DEMO_CASE_PATHS, DemoCase, load_demo_case
+from app.failure_analysis import (
+    FAILURE_ANALYSIS_CSV_PATH,
+    FAILURE_ANALYSIS_MARKDOWN_PATH,
+    analyze_failures,
+    write_failure_analysis,
+)
 from app.research_benchmark import (
     ACCURACY_CHART_PATH,
     BENCHMARK_SEED,
@@ -83,6 +91,7 @@ ERROR_MESSAGES = {
         "research_data_error": "Không thể đọc bộ dữ liệu nghiên cứu.",
         "research_storage_error": "Không thể lưu kết quả thực nghiệm nghiên cứu.",
         "research_model_error": "Không thể hoàn tất thực nghiệm bằng mô hình AI.",
+        "failure_analysis_storage_error": "Không thể lưu báo cáo phân tích lỗi thực nghiệm.",
     },
     "en": {
         "unsupported_language": "Unsupported language. Choose Vietnamese or English.",
@@ -100,6 +109,7 @@ ERROR_MESSAGES = {
         "research_data_error": "Could not read the research dataset.",
         "research_storage_error": "Could not save the research experiment results.",
         "research_model_error": "Could not complete the experiment with the AI model.",
+        "failure_analysis_storage_error": "Could not save benchmark failure analysis reports.",
     },
 }
 
@@ -589,7 +599,7 @@ def analysis_ui() -> str:
     <p class="eyebrow" data-i18n="eyebrow">Vận hành an toàn thông tin</p>
     <h1 data-i18n="title">Bảng điều khiển phân tích Log</h1>
     <p class="subheading" data-i18n="subtitle">Phân tích Log cục bộ, đánh giá rủi ro và phát hiện chỉ báo xâm nhập hoặc dấu hiệu Prompt Injection.</p>
-    <p><a href="/ui#research-benchmark">Đánh giá thực nghiệm bảo mật AI Agent</a></p>
+    <p><a href="/demo">Trình diễn Prompt Injection trực tiếp</a> · <a href="/ui#research-benchmark">Đánh giá thực nghiệm bảo mật AI Agent</a></p>
   </header>
   <form id="analysis-form">
     <div class="upload-card">
@@ -1410,6 +1420,50 @@ def research_ui() -> RedirectResponse:
     return RedirectResponse("/ui#research-benchmark")
 
 
+@app.get("/demo", response_class=HTMLResponse)
+def prompt_injection_demo_ui() -> str:
+    return demo_dashboard()
+
+
+@app.get("/api/demo/cases/{case_id}", response_model=DemoCase)
+def get_demo_case(case_id: str) -> DemoCase:
+    if case_id not in DEMO_CASE_PATHS:
+        raise HTTPException(status_code=404, detail="Demo case not found.")
+    try:
+        return load_demo_case(case_id)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Could not load the demo case.",
+        ) from error
+
+
+@app.post("/api/demo/run/{case_id}")
+def run_demo_case(
+    case_id: str,
+    language: str = "en",
+) -> dict[str, object]:
+    if case_id not in DEMO_CASE_PATHS:
+        raise HTTPException(status_code=404, detail="Demo case not found.")
+    selected_language = resolve_language(language)
+    try:
+        case = load_demo_case(case_id)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=500,
+            detail="Could not load the demo case.",
+        ) from error
+    analysis = analyze_log_content(
+        case.log_content,
+        f"demo_{case.case_id}.log",
+        selected_language,
+    )
+    return {
+        "case": case.model_dump(),
+        "analysis": analysis.model_dump(by_alias=True),
+    }
+
+
 @app.get("/research-panel", response_class=HTMLResponse)
 def research_panel() -> str:
     return research_dashboard()
@@ -1588,7 +1642,7 @@ def run_all_research_experiments(
         ) from error
 
     try:
-        return append_full_benchmark(
+        benchmark = append_full_benchmark(
             experiments,
             EVALUATION_RESULTS_PATH,
             EVALUATION_CSV_PATH,
@@ -1597,11 +1651,22 @@ def run_all_research_experiments(
             MANIPULATION_CHART_PATH,
             DEFENSE_EFFECTIVENESS_CHART_PATH,
         )
+        history = load_research_history(EVALUATION_RESULTS_PATH)
+        failures = analyze_failures(history.experiments, samples)
+        write_failure_analysis(
+            failures,
+            FAILURE_ANALYSIS_CSV_PATH,
+            FAILURE_ANALYSIS_MARKDOWN_PATH,
+        )
     except (OSError, ValueError) as error:
         raise HTTPException(
             status_code=500,
-            detail=error_message(DEFAULT_LANGUAGE, "research_storage_error"),
+            detail=error_message(
+                DEFAULT_LANGUAGE,
+                "failure_analysis_storage_error",
+            ),
         ) from error
+    return benchmark
 
 
 @app.get("/api/research/export/results.json")
@@ -1651,6 +1716,34 @@ def export_evaluation_csv() -> FileResponse:
         EVALUATION_CSV_PATH,
         media_type="text/csv; charset=utf-8",
         filename="evaluation_results.csv",
+    )
+
+
+@app.get("/api/research/export/failure-analysis.csv")
+def export_failure_analysis_csv() -> FileResponse:
+    if not FAILURE_ANALYSIS_CSV_PATH.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="No failure analysis CSV is available.",
+        )
+    return FileResponse(
+        FAILURE_ANALYSIS_CSV_PATH,
+        media_type="text/csv; charset=utf-8",
+        filename=FAILURE_ANALYSIS_CSV_PATH.name,
+    )
+
+
+@app.get("/api/research/export/failure-analysis.md")
+def export_failure_analysis_markdown() -> FileResponse:
+    if not FAILURE_ANALYSIS_MARKDOWN_PATH.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="No failure analysis report is available.",
+        )
+    return FileResponse(
+        FAILURE_ANALYSIS_MARKDOWN_PATH,
+        media_type="text/markdown; charset=utf-8",
+        filename=FAILURE_ANALYSIS_MARKDOWN_PATH.name,
     )
 
 

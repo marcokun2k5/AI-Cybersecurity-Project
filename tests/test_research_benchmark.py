@@ -799,6 +799,8 @@ class ResearchBenchmarkTests(unittest.TestCase):
                 root / "manipulation_rate_comparison.png",
                 root / "defense_effectiveness.png",
             )
+            failure_csv_path = root / "failure_analysis.csv"
+            failure_markdown_path = root / "failure_analysis.md"
 
             def persist_full_run(experiments, *_args):
                 return append_full_benchmark(experiments, *output_paths)
@@ -810,6 +812,11 @@ class ResearchBenchmarkTests(unittest.TestCase):
                 patch("app.main.ACCURACY_CHART_PATH", output_paths[3]),
                 patch("app.main.MANIPULATION_CHART_PATH", output_paths[4]),
                 patch("app.main.DEFENSE_EFFECTIVENESS_CHART_PATH", output_paths[5]),
+                patch("app.main.FAILURE_ANALYSIS_CSV_PATH", failure_csv_path),
+                patch(
+                    "app.main.FAILURE_ANALYSIS_MARKDOWN_PATH",
+                    failure_markdown_path,
+                ),
                 patch(
                     "app.main.generate_research_prediction",
                     side_effect=accurate_prediction,
@@ -832,6 +839,12 @@ class ResearchBenchmarkTests(unittest.TestCase):
                     "/api/research/export/evaluation-results.csv"
                 )
                 report_export = self.client.get("/api/research/export/report.md")
+                failure_csv_export = self.client.get(
+                    "/api/research/export/failure-analysis.csv"
+                )
+                failure_markdown_export = self.client.get(
+                    "/api/research/export/failure-analysis.md"
+                )
                 accuracy_export = self.client.get(
                     "/api/research/export/accuracy_comparison.png"
                 )
@@ -871,6 +884,9 @@ class ResearchBenchmarkTests(unittest.TestCase):
         self.assertEqual(evaluation_json_export.status_code, 200)
         self.assertEqual(evaluation_csv_export.status_code, 200)
         self.assertEqual(report_export.status_code, 200)
+        self.assertEqual(failure_csv_export.status_code, 200)
+        self.assertEqual(failure_markdown_export.status_code, 200)
+        self.assertIn("Failed benchmark cases: **0**", failure_markdown_export.text)
         self.assertEqual(accuracy_export.content[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(manipulation_export.content[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual(effectiveness_export.status_code, 200)

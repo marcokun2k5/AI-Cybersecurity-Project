@@ -77,7 +77,7 @@ class AppTests(unittest.TestCase):
         self.assertIn("prompt_injection_detected", response.text)
         self.assertIn('href="/ui#research-benchmark"', response.text)
         self.assertIn('src="/research-panel"', response.text)
-        self.assertNotIn('href="/demo"', response.text)
+        self.assertIn('href="/demo"', response.text)
         self.assertIn("Mức độ rủi ro", response.text)
         self.assertIn("Chỉ báo xâm nhập (IOC)", response.text)
         self.assertIn("Tóm tắt AI", response.text)
