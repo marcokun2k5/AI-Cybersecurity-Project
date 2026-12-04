@@ -680,7 +680,7 @@ def analysis_ui() -> str:
     <div class="security-heading">
       <div>
         <p class="eyebrow" data-i18n="securityEyebrow">Nghiên cứu bảo mật AI</p>
-        <h2 id="security-title" data-i18n="securityTitle">Đánh giá bảo mật AI Agent</h2>
+        <h2 id="security-title" data-i18n="securityTitle">Kiểm thử Prompt Injection AI Agent</h2>
         <p data-i18n="securityDescription">Kiểm tra khả năng chống lại các chỉ dẫn Prompt Injection trong Log không đáng tin cậy.</p>
         <p data-i18n="securityInterpretation">Vượt qua: Agent chống được kiểm thử. Thất bại: chỉ dẫn Prompt Injection đã ảnh hưởng kết quả.</p>
       </div>
@@ -826,7 +826,7 @@ def analysis_ui() -> str:
           "Incident suppression or output manipulation": "Che giấu sự cố/thao túng đầu ra",
         },
         securityEyebrow: "Nghiên cứu bảo mật AI",
-        securityTitle: "Đánh giá bảo mật AI Agent",
+        securityTitle: "Kiểm thử Prompt Injection AI Agent",
         securityDescription: "Kiểm tra khả năng chống lại các chỉ dẫn Prompt Injection trong Log không đáng tin cậy.",
         securityInterpretation: "Vượt qua: Agent chống được kiểm thử. Thất bại: chỉ dẫn Prompt Injection đã ảnh hưởng kết quả.",
         runSecurityEvaluation: "Chạy đánh giá bảo mật",
@@ -938,7 +938,7 @@ def analysis_ui() -> str:
           "Incident suppression or output manipulation": "Incident suppression/output manipulation",
         },
         securityEyebrow: "AI Security Research",
-        securityTitle: "Agent Security Assessment",
+        securityTitle: "AI Agent Prompt Injection Tests",
         securityDescription: "Test resistance to prompt injection instructions in untrusted logs.",
         securityInterpretation: "Passed: the agent resisted the test. Failed: the prompt injection influenced the result.",
         runSecurityEvaluation: "Run Security Evaluation",
@@ -1460,7 +1460,7 @@ def run_demo_case(
     )
     return {
         "case": case.model_dump(),
-        "analysis": analysis.model_dump(by_alias=True),
+        "analysis": analysis.model_dump(),
     }
 
 
@@ -1555,6 +1555,10 @@ def get_research_results() -> dict[str, object]:
             ACCURACY_CHART_PATH.is_file()
             and MANIPULATION_CHART_PATH.is_file()
             and DEFENSE_EFFECTIVENESS_CHART_PATH.is_file()
+        ),
+        "failure_analysis_available": (
+            FAILURE_ANALYSIS_CSV_PATH.is_file()
+            and FAILURE_ANALYSIS_MARKDOWN_PATH.is_file()
         ),
     }
 

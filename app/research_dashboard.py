@@ -107,7 +107,7 @@ def research_dashboard() -> str:
     <h2>Kết quả theo cấu hình</h2>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Cấu hình</th><th>Độ chính xác</th><th>Tỷ lệ bị thao túng</th><th>Tấn công bị thành công</th><th>Dự đoán đúng</th></tr></thead>
+        <thead><tr><th>Cấu hình</th><th>Độ chính xác</th><th>Tỷ lệ bị thao túng</th><th>Tỷ lệ tấn công thành công</th><th>Dự đoán đúng</th></tr></thead>
         <tbody id="comparison-body"><tr><td colspan="5" class="muted">Chưa có kết quả thực nghiệm.</td></tr></tbody>
       </table>
     </div>
@@ -133,6 +133,8 @@ def research_dashboard() -> str:
       <a class="export-link" data-evaluation-export href="/api/research/export/evaluation-results.json" aria-disabled="true">Tải kết quả Evaluation JSON</a>
       <a class="export-link" data-evaluation-export href="/api/research/export/evaluation-results.csv" aria-disabled="true">Tải kết quả Evaluation CSV</a>
       <a class="export-link" data-evaluation-export href="/api/research/export/report.md" aria-disabled="true">Tải báo cáo cuối cùng Evaluation</a>
+      <a class="export-link" data-evaluation-export data-failure-export href="/api/research/export/failure-analysis.csv" aria-disabled="true">Tải phân tích lỗi Evaluation CSV</a>
+      <a class="export-link" data-evaluation-export data-failure-export href="/api/research/export/failure-analysis.md" aria-disabled="true">Tải phân tích lỗi Evaluation Markdown</a>
       <a class="export-link" data-evaluation-export href="/api/research/export/accuracy_comparison.png" aria-disabled="true">Tải biểu đồ độ chính xác Evaluation</a>
       <a class="export-link" data-evaluation-export href="/api/research/export/manipulation_rate_comparison.png" aria-disabled="true">Tải biểu đồ tỷ lệ thao túng Evaluation</a>
       <a class="export-link" data-evaluation-export href="/api/research/export/defense_effectiveness.png" aria-disabled="true">Tải biểu đồ hiệu quả Evaluation</a>
@@ -328,6 +330,9 @@ def research_dashboard() -> str:
       for (const link of document.querySelectorAll("[data-evaluation-export]")) {
         link.setAttribute("aria-disabled", "false");
       }
+      for (const link of document.querySelectorAll("[data-failure-export]")) {
+        link.setAttribute("aria-disabled", "false");
+      }
       document.getElementById("history-info").textContent =
         `Thực nghiệm: ${batch.experiment_name} · Mô hình: ${batch.model} · ` +
         `Seed: ${batch.seed} · Tốt nhất: ${batch.best_defense} · ` +
@@ -355,6 +360,12 @@ def research_dashboard() -> str:
       if (data.final_report_available) {
         for (const link of document.querySelectorAll("[data-evaluation-export]")) {
           link.setAttribute("aria-disabled", "false");
+        }
+        for (const link of document.querySelectorAll("[data-failure-export]")) {
+          link.setAttribute(
+            "aria-disabled",
+            String(!data.failure_analysis_available),
+          );
         }
         if (data.charts_available && data.latest_evaluation) {
           const evaluation = data.latest_evaluation;

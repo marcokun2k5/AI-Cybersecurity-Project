@@ -82,7 +82,7 @@ class AppTests(unittest.TestCase):
         self.assertIn("Chỉ báo xâm nhập (IOC)", response.text)
         self.assertIn("Tóm tắt AI", response.text)
         self.assertIn("Khuyến nghị", response.text)
-        self.assertIn("Đánh giá bảo mật AI Agent", response.text)
+        self.assertIn("Kiểm thử Prompt Injection AI Agent", response.text)
         self.assertIn("Chạy đánh giá bảo mật", response.text)
         self.assertIn("Điểm an toàn", response.text)
         self.assertIn("Thought → Action → Observation → Conclusion", response.text)

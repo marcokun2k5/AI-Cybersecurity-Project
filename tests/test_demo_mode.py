@@ -59,7 +59,7 @@ class DemoModeTests(unittest.TestCase):
         with patch(
             "app.main.analyze_log_content",
             return_value=SimpleNamespace(
-                model_dump=lambda by_alias: analysis,
+                model_dump=lambda: analysis,
             ),
         ) as analyze:
             response = self.client.post("/api/demo/run/attack?language=en")

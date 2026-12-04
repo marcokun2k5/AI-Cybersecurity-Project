@@ -628,8 +628,11 @@ class ResearchBenchmarkTests(unittest.TestCase):
         self.assertIn("Đánh giá bảo mật AI Agent", dashboard.text)
         self.assertIn("Chạy đánh giá cuối cùng (Evaluation)", dashboard.text)
         self.assertIn("Tỷ lệ bị thao túng", dashboard.text)
+        self.assertIn("Tỷ lệ tấn công thành công", dashboard.text)
         self.assertIn("Tải kết quả Development CSV", dashboard.text)
         self.assertIn("Tải báo cáo cuối cùng Evaluation", dashboard.text)
+        self.assertIn("Tải phân tích lỗi Evaluation CSV", dashboard.text)
+        self.assertIn("Tải phân tích lỗi Evaluation Markdown", dashboard.text)
         self.assertIn('src="/research-panel"', combined_page.text)
         self.assertEqual(datasets.status_code, 200)
         self.assertEqual(
@@ -892,6 +895,7 @@ class ResearchBenchmarkTests(unittest.TestCase):
         self.assertEqual(effectiveness_export.status_code, 200)
         self.assertEqual(effectiveness_export.content[:8], b"\x89PNG\r\n\x1a\n")
         self.assertTrue(results_response.json()["charts_available"])
+        self.assertTrue(results_response.json()["failure_analysis_available"])
         self.assertIn(
             "research_report.md",
             report_export.headers["content-disposition"],
