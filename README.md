@@ -63,6 +63,8 @@ for side-by-side results.
 
 ## Video Demonstration
 
+[![Watch the project demo](https://img.youtube.com/vi/Uv-lqGn6sq4/hqdefault.jpg)](https://www.youtube.com/watch?v=Uv-lqGn6sq4)
+
 [Watch the project demo on YouTube](https://www.youtube.com/watch?v=Uv-lqGn6sq4)
 
 ```powershell
