@@ -61,6 +61,10 @@ workflow; `/research` redirects to that section.
 Open http://127.0.0.1:8000/demo to upload one or more UTF-8 `.txt` log examples
 for side-by-side results.
 
+## Video Demonstration
+
+[Watch the project demo on YouTube](https://www.youtube.com/watch?v=Uv-lqGn6sq4)
+
 ```powershell
 curl.exe -X POST "http://127.0.0.1:8000/api/analyze" `
   -F "file=@security.log" `
