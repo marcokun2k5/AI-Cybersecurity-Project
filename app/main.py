@@ -29,7 +29,6 @@ from app.agent_security import (
     persist_evaluation,
 )
 from app.demo_dashboard import demo_dashboard
-from app.demo_mode import DEMO_CASE_PATHS, DemoCase, load_demo_case
 from app.failure_analysis import (
     FAILURE_ANALYSIS_CSV_PATH,
     FAILURE_ANALYSIS_MARKDOWN_PATH,
@@ -1425,43 +1424,49 @@ def prompt_injection_demo_ui() -> str:
     return demo_dashboard()
 
 
-@app.get("/api/demo/cases/{case_id}", response_model=DemoCase)
-def get_demo_case(case_id: str) -> DemoCase:
-    if case_id not in DEMO_CASE_PATHS:
-        raise HTTPException(status_code=404, detail="Demo case not found.")
+@app.post(
+    "/api/demo/analyze",
+    response_model=AnalysisResponse,
+    response_model_by_alias=False,
+)
+def analyze_demo_log(
+    file: UploadFile = File(...),
+    language: str = Form("en"),
+) -> AnalysisResponse:
+    supplied_filename = file.filename or "uploaded.txt"
+    normalized_path = PurePath(supplied_filename.replace("\\", "/"))
+    filename = normalized_path.name
+    extension = normalized_path.suffix.lower()
     try:
-        return load_demo_case(case_id)
-    except ValueError as error:
+        selected_language = resolve_language(language)
+        if extension != ".txt":
+            raise HTTPException(
+                status_code=400,
+                detail=error_message(selected_language, "unsupported_file_type"),
+            )
+        contents = file.file.read(MAX_LOG_BYTES + 1)
+    finally:
+        file.file.close()
+
+    if len(contents) > MAX_LOG_BYTES:
         raise HTTPException(
-            status_code=500,
-            detail="Could not load the demo case.",
+            status_code=413,
+            detail=error_message(selected_language, "file_too_large"),
+        )
+    if not contents:
+        raise HTTPException(
+            status_code=400,
+            detail=error_message(selected_language, "empty_file"),
+        )
+    try:
+        log_text = contents.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=error_message(selected_language, "invalid_encoding"),
         ) from error
 
-
-@app.post("/api/demo/run/{case_id}")
-def run_demo_case(
-    case_id: str,
-    language: str = "en",
-) -> dict[str, object]:
-    if case_id not in DEMO_CASE_PATHS:
-        raise HTTPException(status_code=404, detail="Demo case not found.")
-    selected_language = resolve_language(language)
-    try:
-        case = load_demo_case(case_id)
-    except ValueError as error:
-        raise HTTPException(
-            status_code=500,
-            detail="Could not load the demo case.",
-        ) from error
-    analysis = analyze_log_content(
-        case.log_content,
-        f"demo_{case.case_id}.log",
-        selected_language,
-    )
-    return {
-        "case": case.model_dump(),
-        "analysis": analysis.model_dump(),
-    }
+    return analyze_log_content(log_text, filename, selected_language)
 
 
 @app.get("/research-panel", response_class=HTMLResponse)
